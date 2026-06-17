@@ -1,4 +1,7 @@
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
+use candid::Principal;
 
 use snafu::prelude::*;
 use tokio::sync::mpsc::Sender;
@@ -13,6 +16,14 @@ mod script;
 pub struct Params {
     pub path: PathBuf,
     pub output: PathBuf,
+    /// Name of the environment being deployed (e.g. "local", "production").
+    pub environment: Option<String>,
+    /// Name of the network (e.g. "local", "ic").
+    pub network: Option<String>,
+    /// ID of the canister currently being built, when available.
+    pub cid: Option<Principal>,
+    /// IDs of all named canisters in the project for this environment.
+    pub canister_ids: BTreeMap<String, Principal>,
 }
 
 #[derive(Debug, Snafu)]
