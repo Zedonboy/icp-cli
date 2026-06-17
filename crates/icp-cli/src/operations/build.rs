@@ -1,6 +1,7 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use camino_tempfile::tempdir;
+use candid::Principal;
 use futures::{StreamExt, stream::FuturesOrdered};
 use icp::{
     Canister,
@@ -53,6 +54,9 @@ pub(crate) async fn build(
     builder: Arc<dyn Build>,
     artifacts: Arc<dyn icp::store_artifact::Access>,
     pkg_cache: &PackageCache,
+    environment: Option<&str>,
+    network: Option<&str>,
+    canister_ids: &BTreeMap<String, Principal>,
 ) -> Result<(), BuildOperationError> {
     let build_dir = tempdir().context(TempDirSnafu)?;
     let wasm_output_path = build_dir.path().join("out.wasm");
@@ -69,6 +73,10 @@ pub(crate) async fn build(
                 &Params {
                     path: canister_path.to_owned(),
                     output: wasm_output_path.to_owned(),
+                    environment: environment.map(ToOwned::to_owned),
+                    network: network.map(ToOwned::to_owned),
+                    cid: canister_ids.get(&canister.name).copied(),
+                    canister_ids: canister_ids.clone(),
                 },
                 Some(tx),
                 pkg_cache,
@@ -100,6 +108,9 @@ pub(crate) async fn build_many_with_progress_bar(
     artifacts: Arc<dyn icp::store_artifact::Access>,
     pkg_cache: &PackageCache,
     debug: bool,
+    environment: Option<&str>,
+    network: Option<&str>,
+    canister_ids: &BTreeMap<String, Principal>,
 ) -> Result<(), BuildManyError> {
     let mut futs = FuturesOrdered::new();
     let progress_manager = ProgressManager::new(ProgressManagerSettings { hidden: debug });
@@ -108,6 +119,7 @@ pub(crate) async fn build_many_with_progress_bar(
         let mut pb = progress_manager.create_multi_step_progress_bar(&canister.name, "Build");
         let builder = builder.clone();
         let artifacts = artifacts.clone();
+        let canister_ids = canister_ids.clone();
         let fut = async move {
             let build_result = build(
                 &canister_path,
@@ -116,6 +128,9 @@ pub(crate) async fn build_many_with_progress_bar(
                 builder,
                 artifacts,
                 pkg_cache,
+                environment,
+                network,
+                &canister_ids,
             )
             .await;
 
