@@ -119,19 +119,7 @@ pub(crate) async fn exec(ctx: &Context, args: &DeployArgs) -> Result<(), anyhow:
     )
     .await?;
 
-    // Build the selected canisters
-    info!("Building canisters:");
-
-    build_many_with_progress_bar(
-        canisters_to_build,
-        ctx.builder.clone(),
-        ctx.artifacts.clone(),
-        &ctx.dirs.package_cache()?,
-        ctx.debug,
-    )
-    .await?;
-
-    // Create the selected canisters
+    // Create the selected canisters before building so build scripts can access canister IDs.
     info!("Creating canisters:");
 
     let env = ctx
@@ -223,6 +211,27 @@ pub(crate) async fn exec(ctx: &Context, args: &DeployArgs) -> Result<(), anyhow:
     }
 
     ctx.update_custom_domains(&environment_selection).await;
+
+    let build_canister_ids: BTreeMap<String, Principal> = ctx
+        .ids_by_environment(&environment_selection)
+        .await?
+        .into_iter()
+        .collect();
+
+    // Build the selected canisters
+    info!("Building canisters:");
+
+    build_many_with_progress_bar(
+        canisters_to_build,
+        ctx.builder.clone(),
+        ctx.artifacts.clone(),
+        &ctx.dirs.package_cache()?,
+        ctx.debug,
+        Some(environment_selection.name()),
+        Some(&env.network.name),
+        &build_canister_ids,
+    )
+    .await?;
 
     info!("Setting environment variables:");
     let env = ctx

@@ -46,12 +46,16 @@ pub(crate) async fn exec(ctx: &Context, args: &BuildArgs) -> Result<(), anyhow::
     // Build the selected canisters
     info!("Building canisters:");
 
+    let canister_ids = Default::default();
     build_many_with_progress_bar(
         canisters_to_build,
         ctx.builder.clone(),
         ctx.artifacts.clone(),
         &ctx.dirs.package_cache()?,
         ctx.debug,
+        None,
+        None,
+        &canister_ids,
     )
     .await?;
 
