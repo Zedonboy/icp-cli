@@ -241,12 +241,16 @@ pub(crate) async fn create_bundle(
     let canonical_sync_dirs = validate_source_paths(&canisters, &canonical_project_dir)?;
     validate_output_path(output, &canonical_sync_dirs)?;
 
+    let canister_ids = Default::default();
     build_many_with_progress_bar(
         canisters.clone(),
         builder,
         artifacts.clone(),
         pkg_cache,
         debug,
+        None,
+        None,
+        &canister_ids,
     )
     .await?;
 

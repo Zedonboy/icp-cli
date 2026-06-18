@@ -1173,7 +1173,7 @@ async fn deploy_sync_script_icp_env_vars() {
             build:
               steps:
                 - type: script
-                  command: cp '{wasm}' "$ICP_WASM_OUTPUT_PATH"
+                  command: echo "BUILD_ENV=$ICP_CLI_ENVIRONMENT BUILD_NET=$ICP_CLI_NETWORK BUILD_CID=$ICP_CLI_CID BUILD_B_CID=$ICP_CLI_CID_CANISTER_B" && test -n "$ICP_CLI_CID" && test -n "$ICP_CLI_CID_CANISTER_B" && cp '{wasm}' "$ICP_WASM_OUTPUT_PATH"
             sync:
               steps:
                 - type: script
@@ -1182,7 +1182,7 @@ async fn deploy_sync_script_icp_env_vars() {
             build:
               steps:
                 - type: script
-                  command: cp '{wasm}' "$ICP_WASM_OUTPUT_PATH"
+                  command: echo "BUILD_B_SEES_A=$ICP_CLI_CID_CANISTER_A" && test -n "$ICP_CLI_CID_CANISTER_A" && cp '{wasm}' "$ICP_WASM_OUTPUT_PATH"
             sync:
               steps:
                 - type: script
@@ -1205,6 +1205,11 @@ async fn deploy_sync_script_icp_env_vars() {
         .args(["--debug", "deploy", "--environment", "random-environment"])
         .assert()
         .success()
+        .stderr(contains("BUILD_ENV=random-environment"))
+        .stderr(contains("BUILD_NET=random-network"))
+        .stderr(contains("BUILD_CID="))
+        .stderr(contains("BUILD_B_CID="))
+        .stderr(contains("BUILD_B_SEES_A="))
         .stderr(contains("ENV=random-environment"))
         .stderr(contains("NET=random-network"));
 

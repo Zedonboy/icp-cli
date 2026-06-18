@@ -11,13 +11,29 @@ pub(super) async fn build(
     params: &Params,
     stdio: Option<Sender<String>>,
 ) -> Result<(), ScriptError> {
-    execute(
-        adapter,
-        params.path.as_ref(),
-        &[("ICP_WASM_OUTPUT_PATH", params.output.as_ref())],
-        stdio,
-    )
-    .await
+    let mut envs: Vec<(String, String)> =
+        vec![("ICP_WASM_OUTPUT_PATH".to_owned(), params.output.to_string())];
+    if let Some(environment) = &params.environment {
+        envs.push(("ICP_CLI_ENVIRONMENT".to_owned(), environment.clone()));
+    }
+    if let Some(network) = &params.network {
+        envs.push(("ICP_CLI_NETWORK".to_owned(), network.clone()));
+    }
+    if let Some(cid) = params.cid {
+        envs.push(("ICP_CLI_CID".to_owned(), cid.to_text()));
+    }
+    for (name, id) in &params.canister_ids {
+        let key = format!(
+            "ICP_CLI_CID_{}",
+            name.to_uppercase()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect::<String>()
+        );
+        envs.push((key, id.to_text()));
+    }
+    let env_refs: Vec<(&str, &str)> = envs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    execute(adapter, params.path.as_ref(), &env_refs, stdio).await
 }
 
 #[cfg(test)]
@@ -49,6 +65,10 @@ mod tests {
             &Params {
                 path: "/".into(),
                 output: "/".into(),
+                environment: None,
+                network: None,
+                cid: None,
+                canister_ids: Default::default(),
             },
             None,
         )
@@ -84,6 +104,10 @@ mod tests {
             &Params {
                 path: "/".into(),
                 output: "/".into(),
+                environment: None,
+                network: None,
+                cid: None,
+                canister_ids: Default::default(),
             },
             None,
         )
@@ -111,6 +135,10 @@ mod tests {
             &Params {
                 path: "/".into(),
                 output: "/".into(),
+                environment: None,
+                network: None,
+                cid: None,
+                canister_ids: Default::default(),
             },
             None,
         )
@@ -134,6 +162,10 @@ mod tests {
             &Params {
                 path: "/".into(),
                 output: "/".into(),
+                environment: None,
+                network: None,
+                cid: None,
+                canister_ids: Default::default(),
             },
             None,
         )
@@ -157,6 +189,10 @@ mod tests {
             &Params {
                 path: "/".into(),
                 output: "/".into(),
+                environment: None,
+                network: None,
+                cid: None,
+                canister_ids: Default::default(),
             },
             None,
         )

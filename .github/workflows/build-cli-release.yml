@@ -1,0 +1,114 @@
+name: Build CLI Release Binary
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub release tag to create/update (for example: v1.0.0)"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark the GitHub release as a prerelease"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  ASSET_SUFFIX: linux-x86_64
+
+jobs:
+  build:
+    name: Build Linux executable
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Setup image (Linux)
+        run: ./.github/scripts/provision-linux-build.sh
+
+      - name: Remove the runner's bundled Rust toolchain
+        run: rustup toolchain remove stable 2>/dev/null || true
+        shell: bash
+
+      - uses: actions-rust-lang/setup-rust-toolchain@150fca883cd4034361b621bd4e6a9d34e5143606 # v1.15.4
+        with:
+          cache-shared-key: linux-build-cli-release
+          cache-bin: false
+
+      - name: Build CLI
+        run: cargo build --release -p icp-cli
+        env:
+          RUST_BACKTRACE: 1
+
+      - name: Package Linux executable
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          package_dir="dist/icp-cli-${RELEASE_TAG}-${ASSET_SUFFIX}"
+          mkdir -p "$package_dir"
+          cp target/release/icp "$package_dir/icp"
+          chmod +x "$package_dir/icp"
+
+          archive="icp-cli-${RELEASE_TAG}-${ASSET_SUFFIX}.tar.gz"
+          tar -czf "$archive" -C dist "$(basename "$package_dir")"
+          sha256sum "$archive" > "$archive.sha256"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: icp-cli-${{ inputs.release_tag }}-linux-x86_64
+          path: |
+            icp-cli-${{ inputs.release_tag }}-linux-x86_64.tar.gz
+            icp-cli-${{ inputs.release_tag }}-linux-x86_64.tar.gz.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      PRERELEASE_FLAG: ${{ inputs.prerelease && '--prerelease' || '' }}
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Download built archive
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v6.0.0
+        with:
+          name: icp-cli-${{ inputs.release_tag }}-linux-x86_64
+          path: release-assets
+
+      - name: Create or update GitHub release
+        shell: bash
+        run: |
+          set -euo pipefail
+          title="ICP CLI ${RELEASE_TAG}"
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes_file" <<NOTES
+          Linux x86_64 executable for ${RELEASE_TAG}.
+
+          Download the archive, extract it, and run the included \`icp\` executable.
+          NOTES
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" --title "$title" $PRERELEASE_FLAG --notes-file "$notes_file"
+          else
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$title" $PRERELEASE_FLAG --notes-file "$notes_file"
+          fi
+
+          gh release upload "$RELEASE_TAG" release-assets/* --clobber
